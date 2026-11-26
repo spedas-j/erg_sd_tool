@@ -44,7 +44,10 @@ FUNCTION get_scan_struc_arr, vn
   scan = scanno[uniq(scanno)]
   azmno_sorted = azmno[sort(azmno)]
   azm = azmno_sorted[uniq(azmno_sorted)]
-  azmmax = n_elements(azm)
+  valid_azm = where(azm ge 0, n_valid_azm)
+  if n_valid_azm eq 0 then return, 0
+  azm = azm[valid_azm]
+  azmmax = max(azm) + 1
   nrang = n_elements(var[0,*])
   ;;;;;;;;;;;;;;;;;;;;;;;help, azm & print, azm
   ;Create a 2-D scan array and its time array
