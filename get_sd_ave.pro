@@ -56,6 +56,7 @@ function get_sd_ave, vn, latrng = latrng, lonrng = lonrng, maglat = maglat, magl
   npar = n_params()
   if npar ne 1 then return, !values.f_nan
   if (tnames(vn[0])) eq '' then return, !values.f_nan
+  if undefined(debug) then debug = 0
 
   if n_elements(latrng) ne 2 or n_elements(lonrng) ne 2 then return, !values.f_nan
 
@@ -102,14 +103,22 @@ function get_sd_ave, vn, latrng = latrng, lonrng = lonrng, maglat = maglat, magl
   endif
 
   idx = where(lattbl ge latrng[0] and lattbl le latrng[1] $
-    and in_phirng(lontbl, lonrng))
-  ; if idx[0] eq -1 then return, !values.f_nan
+    and in_phirng(lontbl, lonrng), nid)
+
+  if nid eq 0 then begin
+    print, 'No data found in the given range.'
+    return, !values.f_nan
+  endif
+  if debug then begin
+    print, 'given latrng: ', latrng
+    print, 'given lonrng: ', lonrng
+    print, 'Number of data points in the given range: ' + strtrim(string(nid), 2)
+  endif
 
   val = fltarr(n_elements(scant))
   for i = 0l, n_elements(scant) - 1 do begin
     tmpscan = reform(scan[i, *, *])
-    if idx[0] ne -1 then val[i] = mean(tmpscan[idx], /nan) $
-    else val[i] = !values.f_nan
+    val[i] = mean(tmpscan[idx], /nan)
   endfor
 
   ; Save as a tplot variable
