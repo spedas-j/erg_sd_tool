@@ -14,13 +14,14 @@
 ;
 ; :Author: horit
 ;-
-pro sd_scan_median_filter, vns, swidth = swidth, clipval = clipval, detrend_t = detrend_t
+pro sd_scan_median_filter, vns, swidth = swidth, clipval = clipval, detrend_t = detrend_t, pepper_salt = pepper_salt, $
+  no_median_filter = no_median_filter, no_detrend = no_detrend
   compile_opt idl2
 
   npar = n_params()
   if npar ne 1 then begin
     print, 'Usage:'
-    print, "   sd_scan_median_filter, 'sd_fhw_vlos_6', swidth=3, clipval=1000., detrend_t=600.  "
+    print, "   sd_scan_median_filter, 'sd_fhw_vlos_6', swidth=3, clipval=1000., detrend_t=600., pepper_salt=pepper_salt "
     print, ' the above command applies a median filter to 2D scans of LOSVs with a spatial width '
     print, ' of 3 pixel in RG and bm, after removing LOSV values greater than 1000 m/s. '
     print, ' Then the median-filtered LOSVs are detrended by subtracting 600-s running averages.'
@@ -30,7 +31,7 @@ pro sd_scan_median_filter, vns, swidth = swidth, clipval = clipval, detrend_t = 
 
   if n_elements(vns) gt 1 then begin
     for i = 0l, n_elements(vns) - 1 do begin
-      sd_scan_median_filter, vns[i], swidth = swidth, clipval = clipval, detrend_t = detrend_t
+      sd_scan_median_filter, vns[i], swidth = swidth, clipval = clipval, detrend_t = detrend_t, pepper_salt = pepper_salt, no_median_filter = no_median_filter
     endfor
     return
   endif
@@ -38,12 +39,13 @@ pro sd_scan_median_filter, vns, swidth = swidth, clipval = clipval, detrend_t = 
   if ~keyword_set(swidth) then swidth = 3
   if ~keyword_set(clipval) then clipval = 1000. ; [m/s]
   if ~keyword_set(detrend_t) then detrend_t = 1000. ; [sec]
+  if ~keyword_set(pepper_salt) then pepper_salt = 0b
 
-  vn = (tnames(vns))[0]
-  prefix = strmid(vn, 0, 7)
-  suf = strmid(vn, 0, 1, /rev)
-  len = strlen(vn)
-  trunk = strmid(vn, 0, len - 2)
+  vn = (tnames(vns))[0] ; e.g., sd_fhw_vlos_6
+  prefix = strmid(vn, 0, 7) ; sd_fhw_
+  suf = strmid(vn, 0, 1, /rev) ; 6
+  len = strlen(vn) ; 13
+  trunk = strmid(vn, 0, len - 2) ; sd_fhw_vlos
 
   ; Obtain the scan structure for given data
   scanstr = get_scan_struc_arr(vn)
@@ -56,11 +58,7 @@ pro sd_scan_median_filter, vns, swidth = swidth, clipval = clipval, detrend_t = 
   if idx[0] ne -1 then scanstr.y[idx] = !values.f_nan
 
   nscan = n_elements(scanstr.x)
-  for n = 0l, nscan - 1 do begin
-    scan = reform(scanstr.y[n, *, *])
-    scan = estimator_filter(scan, swidth, /median, /nan)
-    scanstr.y[n, *, *] = reform(scan, 1, nrg, nbm)
-  endfor
+  scanstr.y = spatial_est_filter_ts(scanstr.y, swidth, /median, /nan, /time_first, pepper_salt = pepper_salt, no_filter = no_median_filter)
 
   ; Reform the scan structure into the original tplot variable
   get_data, vn, data = d, dl = dl, lim = lim
@@ -89,13 +87,15 @@ pro sd_scan_median_filter, vns, swidth = swidth, clipval = clipval, detrend_t = 
 
   store_data, trunk + '_med-interp_' + suf, data = {x: bmtime, y: newval, v: v}, dl = dl, lim = lim
 
-  tsmooth_in_time, trunk + '_med-interp_' + suf, detrend_t, newname = 'tmp'
+  if ~keyword_set(no_detrend) then begin
+    tsmooth_in_time, trunk + '_med-interp_' + suf, detrend_t, newname = 'tmp'
 
-  get_data, vn, data = d, dl = dl, lim = lim
-  get_data, 'tmp', data = ds, dl = dls, lim = lims
-  store_data, trunk + '_detrended_' + suf, data = {x: d.x, y: d.y - ds.y, v: d.v}, dl = dl, lim = lim
-  store_data, delete = 'tmp'
-  tplot_names, trunk + '_detrended_' + suf
+    get_data, vn, data = d, dl = dl, lim = lim
+    get_data, 'tmp', data = ds, dl = dls, lim = lims
+    store_data, trunk + '_detrended_' + suf, data = {x: d.x, y: d.y - ds.y, v: d.v}, dl = dl, lim = lim
+    store_data, delete = 'tmp'
+    tplot_names, trunk + '_detrended_' + suf
+  endif
 
   return
 end
